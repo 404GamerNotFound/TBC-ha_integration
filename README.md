@@ -78,13 +78,17 @@ minimum 10).
 | `camera.<name>` | `camera` | Still image always available; live stream only for cameras with live capability |
 | `sensor.<name>_last_motion` | `sensor` | Timestamp device class; attributes: event label, detection key, recording ID, snapshot URL |
 | `sensor.<name>_status` | `sensor` | Camera's last connectivity probe status |
+| `sensor.<name>_active_detections` | `sensor` | How many of the camera's detection types are currently active; attributes: configured/supported counts |
 | `switch.<name>_recording` † | `switch` | Event-triggered recording on/off |
 | `switch.<name>_continuous_recording` † | `switch` | 24/7 recording on/off |
 | `switch.<name>_ai_detection` † | `switch` | Local AI detection on/off |
 | `number.<name>_detection_confidence` † | `number` | AI detection confidence threshold (0.05-1.0) |
 | `sensor.camera_count` | `sensor` | Number of cameras configured in TBC |
 | `sensor.storage_<name>` | `sensor` | Health status message for a configured storage destination |
+| `sensor.cpu_usage` | `sensor` | TBC host's CPU utilization; attributes: core count, load average |
+| `sensor.memory_usage` | `sensor` | TBC host's memory utilization; attributes: used/total |
 | `binary_sensor.update_available` | `binary_sensor` | Whether a newer TBC release is available |
+| `binary_sensor.mqtt_connected` | `binary_sensor` | Whether TBC's own MQTT broker connection is healthy (only if MQTT is configured in TBC) |
 
 † Only created when the configured API token has control (write) access. Re-add or reload the
 integration entry after changing a token's scope in TBC.

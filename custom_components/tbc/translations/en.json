@@ -51,11 +51,23 @@
       },
       "camera_status": {
         "name": "Status"
+      },
+      "cpu_usage": {
+        "name": "CPU usage"
+      },
+      "memory_usage": {
+        "name": "Memory usage"
+      },
+      "active_detections": {
+        "name": "Active detections"
       }
     },
     "binary_sensor": {
       "update_available": {
         "name": "Update available"
+      },
+      "mqtt_connected": {
+        "name": "MQTT connected"
       }
     },
     "switch": {

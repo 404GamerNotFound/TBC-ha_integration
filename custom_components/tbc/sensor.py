@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.const import PERCENTAGE, UnitOfInformation
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -20,10 +21,13 @@ async def async_setup_entry(
 
     entities: list[SensorEntity] = [
         TbcCameraCountSensor(coordinator),
+        TbcCpuUsageSensor(coordinator),
+        TbcMemoryUsageSensor(coordinator),
     ]
     for camera_id in coordinator.data.cameras:
         entities.append(TbcLastMotionSensor(coordinator, camera_id))
         entities.append(TbcCameraStatusSensor(coordinator, camera_id))
+        entities.append(TbcActiveDetectionsSensor(coordinator, camera_id))
     for target in coordinator.data.storage:
         entities.append(TbcStorageSensor(coordinator, int(target["id"])))
 
@@ -43,6 +47,88 @@ class TbcCameraCountSensor(TbcHubEntity, SensorEntity):
     @property
     def native_value(self) -> int:
         return int(self.coordinator.data.status.get("camera_count") or 0)
+
+
+class TbcCpuUsageSensor(TbcHubEntity, SensorEntity):
+    """TBC host's current CPU utilization."""
+
+    _attr_translation_key = "cpu_usage"
+    _attr_icon = "mdi:chip"
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = "diagnostic"
+
+    def __init__(self, coordinator: TbcDataUpdateCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.entry.entry_id}_cpu_usage"
+
+    @property
+    def _system_usage(self) -> dict[str, Any]:
+        return self.coordinator.data.health.get("system_usage") or {}
+
+    @property
+    def native_value(self) -> float | None:
+        return self._system_usage.get("cpu_percent")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        usage = self._system_usage
+        return {"cpu_cores": usage.get("cpu_cores"), "load_average": usage.get("load_label")}
+
+
+class TbcMemoryUsageSensor(TbcHubEntity, SensorEntity):
+    """TBC host's current memory utilization."""
+
+    _attr_translation_key = "memory_usage"
+    _attr_icon = "mdi:memory"
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = "diagnostic"
+
+    def __init__(self, coordinator: TbcDataUpdateCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.entry.entry_id}_memory_usage"
+
+    @property
+    def _system_usage(self) -> dict[str, Any]:
+        return self.coordinator.data.health.get("system_usage") or {}
+
+    @property
+    def native_value(self) -> float | None:
+        return self._system_usage.get("memory_percent")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        usage = self._system_usage
+        used = usage.get("memory_used_mb")
+        total = usage.get("memory_total_mb")
+        return {
+            "memory_used": f"{used} {UnitOfInformation.MEGABYTES}" if used is not None else None,
+            "memory_total": f"{total} {UnitOfInformation.MEGABYTES}" if total is not None else None,
+        }
+
+
+class TbcActiveDetectionsSensor(TbcCameraEntity, SensorEntity):
+    """How many of a camera's detection types are currently active."""
+
+    _attr_translation_key = "active_detections"
+    _attr_icon = "mdi:eye-check"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: TbcDataUpdateCoordinator, camera_id: int) -> None:
+        super().__init__(coordinator, camera_id)
+        self._attr_unique_id = f"{coordinator.entry.entry_id}_camera_{camera_id}_active_detections"
+
+    @property
+    def native_value(self) -> int:
+        return int(self._camera.get("active_count") or 0)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "configured_detections": self._camera.get("detection_count"),
+            "supported_detections": self._camera.get("supported_count"),
+        }
 
 
 class TbcStorageSensor(TbcHubEntity, SensorEntity):
