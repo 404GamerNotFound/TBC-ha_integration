@@ -1,0 +1,78 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to TBC Camera Manager",
+        "description": "Enter your TBC instance's address and an API token created under Admin → API access. Check \"Allow control\" on that token if you also want to change camera/detection settings from Home Assistant.",
+        "data": {
+          "host": "Host (e.g. http://tbc.local:8732)",
+          "api_token": "API token",
+          "verify_ssl": "Verify SSL certificate"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnect to TBC Camera Manager",
+        "description": "The stored API token no longer works. Create a new one in TBC under Admin → API access and enter it here.",
+        "data": {
+          "api_token": "API token"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "The API token was rejected. Check that it's correct and hasn't been revoked.",
+      "cannot_connect": "Could not reach TBC at that address. Check the host and that the API is enabled under Admin → API access.",
+      "unknown": "Unexpected error while connecting to TBC."
+    },
+    "abort": {
+      "already_configured": "This TBC instance is already configured.",
+      "reauth_successful": "Reconnected to TBC successfully."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "TBC Camera Manager options",
+        "data": {
+          "scan_interval": "Polling interval (seconds)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "camera_count": {
+        "name": "Camera count"
+      },
+      "storage": {
+        "name": "Storage"
+      },
+      "last_motion": {
+        "name": "Last motion"
+      },
+      "camera_status": {
+        "name": "Status"
+      }
+    },
+    "binary_sensor": {
+      "update_available": {
+        "name": "Update available"
+      }
+    },
+    "switch": {
+      "recording": {
+        "name": "Recording"
+      },
+      "continuous_recording": {
+        "name": "Continuous recording"
+      },
+      "ai_detection": {
+        "name": "AI detection"
+      }
+    },
+    "number": {
+      "detection_confidence": {
+        "name": "Detection confidence"
+      }
+    }
+  }
+}
