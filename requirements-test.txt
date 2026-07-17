@@ -1,0 +1,5 @@
+# Install both together (pip install -r requirements-test.txt) so pip resolves
+# a mutually compatible pair - installing homeassistant separately/later can
+# pull in a newer core than this plugin release was tested against.
+pytest-homeassistant-custom-component
+homeassistant
