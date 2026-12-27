@@ -3,3 +3,7 @@
 # pull in a newer core than this plugin release was tested against.
 pytest-homeassistant-custom-component
 homeassistant
+# Imported by Home Assistant's camera and stream components, which install them at runtime.
+PyTurboJPEG
+av
+numpy

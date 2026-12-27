@@ -1,7 +1,7 @@
 """Small shared helpers."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 def parse_tbc_timestamp(value: str | None) -> datetime | None:
@@ -20,5 +20,5 @@ def parse_tbc_timestamp(value: str | None) -> datetime | None:
     except ValueError:
         return None
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
     return parsed

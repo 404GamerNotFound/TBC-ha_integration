@@ -108,7 +108,12 @@ class TbcConfigFlow(ConfigFlow, domain=DOMAIN):
                     data={CONF_HOST: host, CONF_API_TOKEN: token, CONF_VERIFY_SSL: verify_ssl},
                 )
 
-        return self.async_show_form(step_id="user", data_schema=_base_schema(user_input), errors=errors)
+        return self.async_show_form(
+            step_id="user",
+            data_schema=_base_schema(user_input),
+            errors=errors,
+            description_placeholders={"example_url": "http://tbc.local:8732"},
+        )
 
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
         self._reauth_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])

@@ -1,37 +1,257 @@
 """Sensor platform for TBC Camera Manager."""
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import PERCENTAGE, UnitOfInformation
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfInformation, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import TbcDataUpdateCoordinator
-from .entity import TbcCameraEntity, TbcHubEntity
+from .entity import EntityFactory, TbcCameraEntity, TbcHubEntity, TbcListItemEntity, async_setup_entities
 from .util import parse_tbc_timestamp
+
+
+@dataclass(frozen=True, kw_only=True)
+class TbcCameraSensorDescription(SensorEntityDescription):
+    """A value directly from the camera's details, which TBC before 0.14 does not have."""
+
+
+CAMERA_SENSORS = (
+    TbcCameraSensorDescription(
+        key="recordings_today",
+        translation_key="recordings_today",
+        icon="mdi:filmstrip",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    TbcCameraSensorDescription(
+        key="recordings_size_bytes",
+        translation_key="recordings_size",
+        icon="mdi:harddisk",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.GIGABYTES,
+        suggested_display_precision=1,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+)
+
+# Values the camera reports about itself, by TBC's key.
+DEVICE_SENSORS = {
+    description.key: description
+    for description in (
+        SensorEntityDescription(
+            key="battery",
+            device_class=SensorDeviceClass.BATTERY,
+            state_class=SensorStateClass.MEASUREMENT,
+            native_unit_of_measurement=PERCENTAGE,
+        ),
+        SensorEntityDescription(
+            key="battery_temperature",
+            device_class=SensorDeviceClass.TEMPERATURE,
+            state_class=SensorStateClass.MEASUREMENT,
+            native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        ),
+        SensorEntityDescription(key="battery_status", icon="mdi:battery-charging"),
+        SensorEntityDescription(
+            key="wifi_signal",
+            icon="mdi:wifi",
+            state_class=SensorStateClass.MEASUREMENT,
+            native_unit_of_measurement=PERCENTAGE,
+        ),
+        SensorEntityDescription(key="sdcard_status", icon="mdi:micro-sd"),
+        SensorEntityDescription(
+            key="sdcard_free",
+            icon="mdi:micro-sd",
+            device_class=SensorDeviceClass.DATA_SIZE,
+            state_class=SensorStateClass.MEASUREMENT,
+            native_unit_of_measurement=UnitOfInformation.MEGABYTES,
+        ),
+        SensorEntityDescription(
+            key="sdcard_capacity",
+            icon="mdi:micro-sd",
+            device_class=SensorDeviceClass.DATA_SIZE,
+            native_unit_of_measurement=UnitOfInformation.MEGABYTES,
+        ),
+    )
+}
+
+
+def _describe(coordinator: TbcDataUpdateCoordinator) -> Iterator[EntityFactory]:
+    data = coordinator.data
+    yield "camera_count", lambda: TbcCameraCountSensor(coordinator)
+    yield "cpu_usage", lambda: TbcCpuUsageSensor(coordinator)
+    yield "memory_usage", lambda: TbcMemoryUsageSensor(coordinator)
+    for target in data.storage:
+        storage_id = int(target["id"])
+        yield f"storage_{storage_id}", lambda storage_id=storage_id: TbcStorageSensor(coordinator, storage_id)
+        if data.storage_usage is not None:
+            yield (
+                f"storage_{storage_id}_used",
+                lambda storage_id=storage_id: TbcStorageUsedSensor(coordinator, storage_id),
+            )
+    for camera_id in data.cameras:
+        yield from _describe_camera(coordinator, camera_id)
+
+
+def _describe_camera(coordinator: TbcDataUpdateCoordinator, camera_id: int) -> Iterator[EntityFactory]:
+    details = coordinator.data.details.get(camera_id, {})
+    basics: tuple[Callable[..., SensorEntity], ...] = (
+        TbcLastMotionSensor,
+        TbcCameraStatusSensor,
+        TbcActiveDetectionsSensor,
+    )
+    for sensor in basics:
+        yield f"{camera_id}_{sensor.__name__}", lambda sensor=sensor: sensor(coordinator, camera_id)
+    for description in CAMERA_SENSORS:
+        if description.key in details:
+            yield (
+                f"{camera_id}_{description.key}",
+                lambda description=description: TbcCameraValueSensor(coordinator, camera_id, description),
+            )
+    # Only for installations that use recognition: from the first recognized face/plate on.
+    for kind in details.get("last_recognition", {}):
+        yield f"{camera_id}_last_{kind}", lambda kind=kind: TbcLastRecognitionSensor(coordinator, camera_id, kind)
+    for item in details.get("sensors", []):
+        if item["key"] in DEVICE_SENSORS:
+            yield (
+                f"{camera_id}_device_{item['key']}",
+                lambda key=item["key"]: TbcDeviceSensor(coordinator, camera_id, key),
+            )
+    for zone in details.get("zones", []):
+        if zone["mode"] != "line":
+            continue
+        for direction in ("in", "out"):
+            yield (
+                f"{camera_id}_zone_{zone['id']}_{direction}",
+                lambda zone=zone, direction=direction: TbcLineCounterSensor(coordinator, camera_id, zone, direction),
+            )
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator: TbcDataUpdateCoordinator = entry.runtime_data.coordinator
+    async_setup_entities(entry, async_add_entities, _describe)
 
-    entities: list[SensorEntity] = [
-        TbcCameraCountSensor(coordinator),
-        TbcCpuUsageSensor(coordinator),
-        TbcMemoryUsageSensor(coordinator),
-    ]
-    for camera_id in coordinator.data.cameras:
-        entities.append(TbcLastMotionSensor(coordinator, camera_id))
-        entities.append(TbcCameraStatusSensor(coordinator, camera_id))
-        entities.append(TbcActiveDetectionsSensor(coordinator, camera_id))
-    for target in coordinator.data.storage:
-        entities.append(TbcStorageSensor(coordinator, int(target["id"])))
 
-    async_add_entities(entities)
+class TbcCameraValueSensor(TbcCameraEntity, SensorEntity):
+    """A value from the camera's details."""
+
+    def __init__(
+        self, coordinator: TbcDataUpdateCoordinator, camera_id: int, description: TbcCameraSensorDescription
+    ) -> None:
+        super().__init__(coordinator, camera_id, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> int | None:
+        return self._details.get(self.entity_description.key)
+
+
+class TbcDeviceSensor(TbcListItemEntity, SensorEntity):
+    """A value the camera reports about itself: battery, WiFi, SD card."""
+
+    _list_name = "sensors"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: TbcDataUpdateCoordinator, camera_id: int, key: str) -> None:
+        super().__init__(coordinator, camera_id, key, f"device_{key}")
+        self.entity_description = DEVICE_SENSORS[key]
+        self._attr_translation_key = f"device_{key}"
+
+    @property
+    def native_value(self) -> Any:
+        return self._item.get("value")
+
+
+class TbcLineCounterSensor(TbcListItemEntity, SensorEntity):
+    """How often a counting line was crossed in one direction."""
+
+    _list_name = "zones"
+    _id_field = "id"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    def __init__(
+        self, coordinator: TbcDataUpdateCoordinator, camera_id: int, zone: dict[str, Any], direction: str
+    ) -> None:
+        super().__init__(coordinator, camera_id, zone["id"], f"zone_{zone['id']}_{direction}")
+        self._direction = direction
+        self._attr_translation_key = f"line_{direction}"
+        self._attr_translation_placeholders = {"zone": zone["name"]}
+        self._attr_icon = "mdi:location-enter" if direction == "in" else "mdi:location-exit"
+
+    @property
+    def native_value(self) -> int | None:
+        return self._item.get(f"crossing_{self._direction}")
+
+
+class TbcLastRecognitionSensor(TbcCameraEntity, SensorEntity):
+    """The name of the last recognized face, or the last license plate."""
+
+    def __init__(self, coordinator: TbcDataUpdateCoordinator, camera_id: int, kind: str) -> None:
+        super().__init__(coordinator, camera_id, f"last_{kind}")
+        self._kind = kind
+        self._attr_translation_key = f"last_{kind}"
+        self._attr_icon = "mdi:face-recognition" if kind == "face" else "mdi:car-info"
+
+    @property
+    def _event(self) -> dict[str, Any]:
+        return self._details.get("last_recognition", {}).get(self._kind, {})
+
+    @property
+    def native_value(self) -> str | None:
+        return self._event.get("label")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        event = self._event
+        return {
+            "known": event.get("known"),
+            "confidence": event.get("confidence"),
+            "recognized_at": parse_tbc_timestamp(event.get("created_at")),
+            "recording_id": event.get("recording_id"),
+        }
+
+
+class TbcStorageUsedSensor(TbcHubEntity, SensorEntity):
+    """Bytes of all recordings on a storage destination."""
+
+    _attr_translation_key = "storage_used"
+    _attr_icon = "mdi:harddisk"
+    _attr_device_class = SensorDeviceClass.DATA_SIZE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfInformation.BYTES
+    _attr_suggested_unit_of_measurement = UnitOfInformation.GIGABYTES
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator: TbcDataUpdateCoordinator, storage_id: int) -> None:
+        super().__init__(coordinator)
+        self._storage_id = storage_id
+        self._attr_unique_id = f"{coordinator.entry.entry_id}_storage_{storage_id}_used"
+        self._attr_translation_placeholders = {"name": self._target.get("name") or str(storage_id)}
+
+    @property
+    def _target(self) -> dict[str, Any]:
+        targets = self.coordinator.data.storage
+        return next((target for target in targets if int(target["id"]) == self._storage_id), {})
+
+    @property
+    def available(self) -> bool:
+        return super().available and bool(self._target)
+
+    @property
+    def native_value(self) -> int:
+        return (self.coordinator.data.storage_usage or {}).get(str(self._storage_id), 0)
 
 
 class TbcCameraCountSensor(TbcHubEntity, SensorEntity):
@@ -56,7 +276,7 @@ class TbcCpuUsageSensor(TbcHubEntity, SensorEntity):
     _attr_icon = "mdi:chip"
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_entity_category = "diagnostic"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: TbcDataUpdateCoordinator) -> None:
         super().__init__(coordinator)
@@ -83,7 +303,7 @@ class TbcMemoryUsageSensor(TbcHubEntity, SensorEntity):
     _attr_icon = "mdi:memory"
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_entity_category = "diagnostic"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator: TbcDataUpdateCoordinator) -> None:
         super().__init__(coordinator)

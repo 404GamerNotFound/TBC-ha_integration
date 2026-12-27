@@ -1,0 +1,62 @@
+ptz:
+  target: &target
+    entity:
+      integration: tbc
+      domain: camera
+  fields:
+    move:
+      required: true
+      selector:
+        select:
+          translation_key: move
+          options: [up, down, left, right, up_left, up_right, down_left, down_right, zoom_in, zoom_out, stop]
+    speed:
+      selector:
+        number:
+          min: 1
+          max: 100
+start_recording:
+  target: *target
+  fields:
+    duration:
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 3600
+          unit_of_measurement: s
+          mode: box
+get_recordings:
+  target: *target
+  fields:
+    detection_key:
+      example: ai_person
+      selector:
+        text:
+    date_from:
+      selector:
+        date:
+    date_to:
+      selector:
+        date:
+    limit:
+      default: 20
+      selector:
+        number:
+          min: 1
+          max: 200
+          mode: box
+set_recording_lock:
+  target: *target
+  fields:
+    recording_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    locked:
+      required: true
+      default: true
+      selector:
+        boolean:

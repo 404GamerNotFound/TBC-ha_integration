@@ -2,111 +2,175 @@
 
 Only registered when the configured API token has control (write) access -
 see GET /api/v1/status's api_can_control flag. A read-only token simply gets
-no switch entities; re-add/reload the integration after upgrading a token's
-scope in TBC for these to appear.
+no switch entities.
 """
 from __future__ import annotations
 
-import logging
+from collections.abc import Awaitable, Callable, Iterator
+from dataclasses import dataclass
+from typing import Any
 
-from homeassistant.components.switch import SwitchEntity
+from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .api import TbcApiClient
 from .coordinator import TbcDataUpdateCoordinator
-from .entity import TbcCameraEntity
+from .entity import (
+    EntityFactory,
+    TbcCameraEntity,
+    TbcControlEntity,
+    TbcHubEntity,
+    async_setup_entities,
+    describe_controls,
+)
 
-LOGGER = logging.getLogger(__name__)
+
+@dataclass(frozen=True, kw_only=True)
+class TbcSwitchDescription(SwitchEntityDescription):
+    """`is_on` gets the camera and its details; None if this TBC version lacks the setting."""
+
+    is_on: Callable[[dict[str, Any], dict[str, Any]], bool | None]
+    write: Callable[[TbcApiClient, int, bool], Awaitable[Any]]
+
+
+SWITCHES = (
+    TbcSwitchDescription(
+        key="recording",
+        translation_key="recording",
+        icon="mdi:record-rec",
+        is_on=lambda camera, details: camera.get("recording_enabled"),
+        write=lambda client, camera_id, on: client.set_camera_recording(camera_id, enabled=on),
+    ),
+    TbcSwitchDescription(
+        key="continuous_recording",
+        translation_key="continuous_recording",
+        icon="mdi:record-circle",
+        is_on=lambda camera, details: camera.get("continuous_recording_enabled"),
+        write=lambda client, camera_id, on: client.set_camera_continuous_recording(camera_id, enabled=on),
+    ),
+    TbcSwitchDescription(
+        key="ai_detection",
+        translation_key="ai_detection",
+        icon="mdi:motion-sensor",
+        is_on=lambda camera, details: details.get("detection_settings", {}).get("enabled"),
+        write=lambda client, camera_id, on: client.set_camera_detection(camera_id, enabled=on),
+    ),
+    TbcSwitchDescription(
+        key="audio_detection",
+        translation_key="audio_detection",
+        icon="mdi:ear-hearing",
+        is_on=lambda camera, details: details.get("audio_detection_settings", {}).get("enabled"),
+        write=lambda client, camera_id, on: client.set_camera_audio_detection(camera_id, enabled=on),
+    ),
+    TbcSwitchDescription(
+        key="recording_snapshot",
+        translation_key="recording_snapshot",
+        icon="mdi:image-plus",
+        entity_category=EntityCategory.CONFIG,
+        is_on=lambda camera, details: camera.get("snapshot_enabled"),
+        write=lambda client, camera_id, on: client.set_camera_recording(camera_id, snapshot_enabled=on),
+    ),
+)
+
+
+def _describe(coordinator: TbcDataUpdateCoordinator) -> Iterator[EntityFactory]:
+    data = coordinator.data
+    if not data.can_control:
+        return
+    for camera_id, camera in data.cameras.items():
+        for description in SWITCHES:
+            if description.is_on(camera, data.details.get(camera_id, {})) is not None:
+                yield (
+                    f"{camera_id}_{description.key}",
+                    lambda camera_id=camera_id, description=description: TbcCameraSwitch(
+                        coordinator, camera_id, description
+                    ),
+                )
+    for rule_id in data.automations:
+        yield f"automation_{rule_id}", lambda rule_id=rule_id: TbcAutomationSwitch(coordinator, rule_id)
+    yield from describe_controls(coordinator, "switch", TbcControlSwitch)
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator: TbcDataUpdateCoordinator = entry.runtime_data.coordinator
-    if not coordinator.data.can_control:
-        return
-
-    entities: list[SwitchEntity] = []
-    for camera_id in coordinator.data.cameras:
-        entities.append(TbcRecordingSwitch(coordinator, camera_id))
-        entities.append(TbcContinuousRecordingSwitch(coordinator, camera_id))
-        entities.append(TbcDetectionSwitch(coordinator, camera_id))
-    async_add_entities(entities)
+    async_setup_entities(entry, async_add_entities, _describe)
 
 
-class _TbcCameraSwitch(TbcCameraEntity, SwitchEntity):
-    """Common optimistic-update plumbing for the camera setting switches."""
+class TbcCameraSwitch(TbcCameraEntity, SwitchEntity):
+    """A camera setting of TBC, on/off."""
+
+    entity_description: TbcSwitchDescription
+
+    def __init__(
+        self, coordinator: TbcDataUpdateCoordinator, camera_id: int, description: TbcSwitchDescription
+    ) -> None:
+        super().__init__(coordinator, camera_id, description.key)
+        self.entity_description = description
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.entity_description.is_on(self._camera, self._details)
 
     async def _async_set(self, enabled: bool) -> None:
-        try:
-            await self._async_write(enabled)
-        except Exception:
-            LOGGER.exception("Failed to update %s for camera %s", self.translation_key, self._camera_id)
-            raise
-        finally:
-            await self.coordinator.async_request_refresh()
+        await self.coordinator.async_command(
+            self.entity_description.write(self.coordinator.client, self._camera_id, enabled)
+        )
 
-    async def _async_write(self, enabled: bool) -> None:
-        raise NotImplementedError
-
-    async def async_turn_on(self, **kwargs) -> None:
+    async def async_turn_on(self, **kwargs: Any) -> None:
         await self._async_set(True)
 
-    async def async_turn_off(self, **kwargs) -> None:
+    async def async_turn_off(self, **kwargs: Any) -> None:
         await self._async_set(False)
 
 
-class TbcRecordingSwitch(_TbcCameraSwitch):
-    """Event-triggered recording, on/off."""
+class TbcAutomationSwitch(TbcHubEntity, SwitchEntity):
+    """Enables or disables one of TBC's own automation rules."""
 
-    _attr_translation_key = "recording"
-    _attr_icon = "mdi:record-rec"
+    _attr_translation_key = "automation"
+    _attr_icon = "mdi:robot"
+    _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, coordinator: TbcDataUpdateCoordinator, camera_id: int) -> None:
-        super().__init__(coordinator, camera_id)
-        self._attr_unique_id = f"{coordinator.entry.entry_id}_camera_{camera_id}_recording"
-
-    @property
-    def is_on(self) -> bool:
-        return bool(self._camera.get("recording_enabled"))
-
-    async def _async_write(self, enabled: bool) -> None:
-        await self.coordinator.client.set_camera_recording(self._camera_id, enabled=enabled)
-
-
-class TbcContinuousRecordingSwitch(_TbcCameraSwitch):
-    """24/7 continuous recording, on/off."""
-
-    _attr_translation_key = "continuous_recording"
-    _attr_icon = "mdi:record-circle"
-
-    def __init__(self, coordinator: TbcDataUpdateCoordinator, camera_id: int) -> None:
-        super().__init__(coordinator, camera_id)
-        self._attr_unique_id = f"{coordinator.entry.entry_id}_camera_{camera_id}_continuous_recording"
+    def __init__(self, coordinator: TbcDataUpdateCoordinator, rule_id: int) -> None:
+        super().__init__(coordinator)
+        self._rule_id = rule_id
+        self._attr_unique_id = f"{coordinator.entry.entry_id}_automation_{rule_id}"
+        self._attr_translation_placeholders = {"name": self._rule["name"]}
 
     @property
-    def is_on(self) -> bool:
-        return bool(self._camera.get("continuous_recording_enabled"))
-
-    async def _async_write(self, enabled: bool) -> None:
-        await self.coordinator.client.set_camera_continuous_recording(self._camera_id, enabled=enabled)
-
-
-class TbcDetectionSwitch(_TbcCameraSwitch):
-    """Local AI detection, on/off."""
-
-    _attr_translation_key = "ai_detection"
-    _attr_icon = "mdi:motion-sensor"
-
-    def __init__(self, coordinator: TbcDataUpdateCoordinator, camera_id: int) -> None:
-        super().__init__(coordinator, camera_id)
-        self._attr_unique_id = f"{coordinator.entry.entry_id}_camera_{camera_id}_ai_detection"
+    def _rule(self) -> dict[str, Any]:
+        return self.coordinator.data.automations.get(self._rule_id, {})
 
     @property
-    def is_on(self) -> bool:
-        settings = self.coordinator.data.detection_settings.get(self._camera_id, {})
-        return bool(settings.get("enabled"))
+    def available(self) -> bool:
+        return super().available and bool(self._rule)
 
-    async def _async_write(self, enabled: bool) -> None:
-        await self.coordinator.client.set_camera_detection(self._camera_id, enabled=enabled)
+    @property
+    def is_on(self) -> bool | None:
+        return self._rule.get("enabled")
+
+    async def _async_set(self, enabled: bool) -> None:
+        await self.coordinator.async_command(self.coordinator.client.set_automation_enabled(self._rule_id, enabled))
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_set(False)
+
+
+class TbcControlSwitch(TbcControlEntity, SwitchEntity):
+    """A switch of the camera itself, such as HDR or a PTZ patrol."""
+
+    @property
+    def is_on(self) -> bool | None:
+        return self._value
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_send(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_send(False)

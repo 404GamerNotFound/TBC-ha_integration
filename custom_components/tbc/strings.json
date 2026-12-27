@@ -3,11 +3,14 @@
     "step": {
       "user": {
         "title": "Connect to TBC Camera Manager",
-        "description": "Enter your TBC instance's address and an API token created under Admin → API access. Check \"Allow control\" on that token if you also want to change camera/detection settings from Home Assistant.",
+        "description": "Enter your TBC instance's address and an API token created under Admin → API access. Check \"Allow control\" on that token if you also want to control cameras and change settings from Home Assistant.",
         "data": {
-          "host": "Host (e.g. http://tbc.local:8732)",
+          "host": "Host",
           "api_token": "API token",
           "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "host": "Address of your TBC instance including the port, for example {example_url}"
         }
       },
       "reauth_confirm": {
@@ -60,6 +63,48 @@
       },
       "active_detections": {
         "name": "Active detections"
+      },
+      "recordings_today": {
+        "name": "Recordings today"
+      },
+      "recordings_size": {
+        "name": "Recordings size"
+      },
+      "storage_used": {
+        "name": "Storage used {name}"
+      },
+      "last_face": {
+        "name": "Last face"
+      },
+      "last_plate": {
+        "name": "Last license plate"
+      },
+      "line_in": {
+        "name": "{zone} in"
+      },
+      "line_out": {
+        "name": "{zone} out"
+      },
+      "device_battery": {
+        "name": "Battery"
+      },
+      "device_battery_temperature": {
+        "name": "Battery temperature"
+      },
+      "device_battery_status": {
+        "name": "Battery status"
+      },
+      "device_wifi_signal": {
+        "name": "WiFi signal"
+      },
+      "device_sdcard_status": {
+        "name": "SD card status"
+      },
+      "device_sdcard_free": {
+        "name": "SD card free space"
+      },
+      "device_sdcard_capacity": {
+        "name": "SD card capacity"
       }
     },
     "binary_sensor": {
@@ -68,6 +113,15 @@
       },
       "mqtt_connected": {
         "name": "MQTT connected"
+      },
+      "online": {
+        "name": "Online"
+      },
+      "recording_now": {
+        "name": "Clip recording"
+      },
+      "problem": {
+        "name": "Problem"
       }
     },
     "switch": {
@@ -79,11 +133,168 @@
       },
       "ai_detection": {
         "name": "AI detection"
+      },
+      "audio_detection": {
+        "name": "Audio detection"
+      },
+      "recording_snapshot": {
+        "name": "Recording snapshots"
+      },
+      "automation": {
+        "name": "Automation {name}"
       }
     },
     "number": {
       "detection_confidence": {
         "name": "Detection confidence"
+      },
+      "detection_fps": {
+        "name": "Detection frame rate"
+      },
+      "audio_confidence": {
+        "name": "Audio detection confidence"
+      },
+      "recording_duration_seconds": {
+        "name": "Recording minimum duration"
+      },
+      "recording_pre_seconds": {
+        "name": "Recording pre-roll"
+      },
+      "recording_post_seconds": {
+        "name": "Recording post-roll"
+      },
+      "recording_cooldown_seconds": {
+        "name": "Recording cooldown"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Check camera"
+      },
+      "record_clip": {
+        "name": "Record clip"
+      },
+      "zone_reset": {
+        "name": "Reset {zone} counters"
+      }
+    },
+    "camera": {
+      "birdseye": {
+        "name": "Birdseye"
+      }
+    },
+    "image": {
+      "last_recording": {
+        "name": "Last recording"
+      },
+      "last_face": {
+        "name": "Last face"
+      },
+      "last_plate": {
+        "name": "Last license plate"
+      }
+    },
+    "update": {
+      "server": {
+        "name": "Server"
+      }
+    },
+    "event": {
+      "activity": {
+        "name": "Activity",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "detection_started": "Detection started",
+              "detection_ended": "Detection ended",
+              "recording_started": "Recording started",
+              "recording_finished": "Recording finished",
+              "recording_failed": "Recording failed",
+              "recording_skipped": "Recording skipped",
+              "face_recognized": "Face recognized",
+              "plate_recognized": "License plate recognized"
+            }
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "ptz": {
+      "name": "Move camera (PTZ)",
+      "description": "Moves a pan/tilt/zoom camera one step.",
+      "fields": {
+        "move": {
+          "name": "Move",
+          "description": "Direction or zoom."
+        },
+        "speed": {
+          "name": "Speed",
+          "description": "Speed, if the camera supports it."
+        }
+      }
+    },
+    "start_recording": {
+      "name": "Start recording",
+      "description": "Records a clip now, even if event recording is off. Calling it again extends a running clip.",
+      "fields": {
+        "duration": {
+          "name": "Duration",
+          "description": "Length of the clip."
+        }
+      }
+    },
+    "get_recordings": {
+      "name": "Get recordings",
+      "description": "Returns the most recent clips of a camera, newest first.",
+      "fields": {
+        "detection_key": {
+          "name": "Detection key",
+          "description": "Only clips of this detection, for example person or ai_vehicle."
+        },
+        "date_from": {
+          "name": "From",
+          "description": "Only clips from this day (UTC) on."
+        },
+        "date_to": {
+          "name": "To",
+          "description": "Only clips up to and including this day (UTC)."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "Maximum number of clips."
+        }
+      }
+    },
+    "set_recording_lock": {
+      "name": "Lock or unlock recording",
+      "description": "A locked recording is not removed by TBC's automatic cleanup.",
+      "fields": {
+        "recording_id": {
+          "name": "Recording ID",
+          "description": "ID of the recording, for example from the Get recordings action."
+        },
+        "locked": {
+          "name": "Locked",
+          "description": "Whether to lock or unlock the recording."
+        }
+      }
+    }
+  },
+  "selector": {
+    "move": {
+      "options": {
+        "up": "Up",
+        "down": "Down",
+        "left": "Left",
+        "right": "Right",
+        "up_left": "Up left",
+        "down_left": "Down left",
+        "up_right": "Up right",
+        "down_right": "Down right",
+        "zoom_in": "Zoom in",
+        "zoom_out": "Zoom out",
+        "stop": "Stop"
       }
     }
   }

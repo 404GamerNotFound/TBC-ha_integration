@@ -23,4 +23,10 @@ request instead of one request per camera."""
 
 CAPABILITY_LIVE = "live"
 
+EVENT_WAIT_SECONDS = 8
+"""How long TBC may hold a request for new events; its own upper limit."""
+
 MANUFACTURER = "TBC Camera Manager"
+
+DEFAULT_CLIP_SECONDS = 30
+"""Length of a clip recorded with the button."""

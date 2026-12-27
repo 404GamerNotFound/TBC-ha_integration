@@ -5,35 +5,43 @@ A [Home Assistant](https://www.home-assistant.io/) custom integration for
 self-hosted ONVIF/RTSP camera manager with AI detection, recording, and cloud accounts.
 
 It connects to TBC's own REST API (`/api/v1/...`) over the network using a token you create in
-TBC, and surfaces cameras, live streams, recent motion, health/storage status, and (optionally)
-camera settings as native Home Assistant entities.
-
-> This integration is complementary to TBC's built-in **MQTT / Home Assistant discovery**
-> feature (`Admin → Settings → MQTT`), which publishes instant per-detection motion
-> `binary_sensor`s and PTZ/light/siren controls the moment they happen. This integration instead
-> covers what MQTT discovery doesn't: camera/stream entities, last-motion history, health and
-> storage status, and reading/adjusting camera settings from Home Assistant. Use either, or
-> both together - they don't conflict.
+TBC, and brings cameras, detections, recordings, camera controls, and settings into Home Assistant.
 
 ## Features
 
-- **Camera entities** - one per TBC camera, with a still-image preview and, for cameras with
-  live capability, a live HLS stream playable directly in the Home Assistant frontend.
-- **Last-motion sensors** - timestamp of each camera's most recent recording, with the event
-  label, detection type, and a snapshot link as attributes.
-- **Camera status sensors** - each camera's last connectivity probe result.
-- **Storage sensors** - health status of each configured TBC storage destination.
-- **Update-available binary sensor** - whether a newer TBC release exists.
-- **Settings switches and a number entity** *(only with a control-scoped token, see below)* -
-  toggle event recording, continuous recording, and AI detection per camera, and adjust the AI
-  detection confidence threshold, all from Home Assistant.
+- **Cameras** - live stream and preview image of every camera, of every channel of an NVR, and of
+  the Birdseye mosaic.
+- **Detections in real time** - a binary sensor for each detection a camera or TBC's local AI
+  supports: motion, person, vehicle, animal, package, doorbell visitor, glass breaking, and more.
+- **Activity events** - an event entity per camera that fires when a detection starts or ends, a
+  clip is recorded, or a face or license plate is recognized.
+- **Recordings in the media browser** - browse and play clips by camera and day, also from outside
+  your network, because Home Assistant passes them through.
+- **Faces and license plates** - the last recognized one per camera, with its image.
+- **Camera controls** - PTZ, presets, patrols, zoom, focus, floodlight, siren, IR lights, HDR,
+  day/night mode, volume, image settings, sensitivity, quick replies, and restart, as far as the
+  camera supports them.
+- **Settings** - event and continuous recording, AI and audio detection, thresholds, clip lengths,
+  and TBC's automation rules.
+- **Counting lines** - how often a line was crossed in each direction, with a reset button.
+- **Status** - camera connection, battery, WiFi, SD card, storage usage, CPU, memory, health
+  problems, and available TBC updates.
+- **Actions** for automations: move a camera, record a clip, list recordings, and lock a recording.
+
+### Do I still need MQTT discovery?
+
+No. TBC's **MQTT / Home Assistant discovery** (`Admin → Settings → MQTT`) offers detections and
+camera controls too. If you use both, those entities exist twice, so turn off discovery in TBC
+unless you need it for something else.
 
 ## Requirements
 
-- A running TBC Camera Manager instance ([setup instructions](https://github.com/404GamerNotFound/TBC-camera-manager#quick-start)), reachable from Home Assistant over the network.
+- TBC Camera Manager 0.14 or newer for all features. Older versions work with cameras, streams,
+  recordings, detections (updated at every poll), and the recording and AI detection settings.
+- The TBC instance ([setup instructions](https://github.com/404GamerNotFound/TBC-camera-manager#quick-start)), reachable from Home Assistant over the network.
 - TBC's API enabled under `Admin → API access`, and an API token created there for this
-  integration. Check **Allow control (write access)** on that token if you want the settings
-  switches/number entity - leave it unchecked for a read-only integration.
+  integration. Check **Allow control (write access)** on that token if you want to control cameras
+  and change settings - leave it unchecked for a read-only integration.
 - Home Assistant 2025.1 or newer.
 
 ## Installation
@@ -69,29 +77,81 @@ new one rather than silently failing.
 ### Options
 
 Open the integration's **Configure** button to change the polling interval (default 30 seconds,
-minimum 10).
+minimum 10). Detections and events don't depend on it; TBC reports them immediately.
 
 ## Entities
 
-| Entity | Platform | Notes |
-|---|---|---|
-| `camera.<name>` | `camera` | Still image always available; live stream only for cameras with live capability |
-| `sensor.<name>_last_motion` | `sensor` | Timestamp device class; attributes: event label, detection key, recording ID, snapshot URL |
-| `sensor.<name>_status` | `sensor` | Camera's last connectivity probe status |
-| `sensor.<name>_active_detections` | `sensor` | How many of the camera's detection types are currently active; attributes: configured/supported counts |
-| `switch.<name>_recording` † | `switch` | Event-triggered recording on/off |
-| `switch.<name>_continuous_recording` † | `switch` | 24/7 recording on/off |
-| `switch.<name>_ai_detection` † | `switch` | Local AI detection on/off |
-| `number.<name>_detection_confidence` † | `number` | AI detection confidence threshold (0.05-1.0) |
-| `sensor.camera_count` | `sensor` | Number of cameras configured in TBC |
-| `sensor.storage_<name>` | `sensor` | Health status message for a configured storage destination |
-| `sensor.cpu_usage` | `sensor` | TBC host's CPU utilization; attributes: core count, load average |
-| `sensor.memory_usage` | `sensor` | TBC host's memory utilization; attributes: used/total |
-| `binary_sensor.update_available` | `binary_sensor` | Whether a newer TBC release is available |
-| `binary_sensor.mqtt_connected` | `binary_sensor` | Whether TBC's own MQTT broker connection is healthy (only if MQTT is configured in TBC) |
+New cameras, channels, zones, and controls appear on their own. A camera that was deleted in TBC can
+be removed on its device page.
 
-† Only created when the configured API token has control (write) access. Re-add or reload the
-integration entry after changing a token's scope in TBC.
+**Per camera**
+
+| Platform | Entities |
+|---|---|
+| `camera` | The camera; one more per channel for devices with several channels |
+| `binary_sensor` | One per supported detection, *Online*, *Clip recording* |
+| `event` | *Activity*, with the detection key, name, or recording ID as attributes |
+| `image` | *Last recording*, *Last face* ‡, *Last license plate* ‡ |
+| `sensor` | *Last motion*, *Status*, *Active detections*, *Recordings today*, *Recordings size*, *Last face* ‡, *Last license plate* ‡, two per counting line, and battery, WiFi, and SD card if the camera reports them |
+| `switch` † | *Recording*, *Continuous recording*, *AI detection*, *Audio detection*, *Recording snapshots*, and camera switches such as HDR or a PTZ patrol |
+| `number` † | *Detection confidence*, *Detection frame rate*, *Audio detection confidence*, recording duration, pre-roll, post-roll, and cooldown, and camera values such as volume or zoom |
+| `select` † | *PTZ preset*, *Day/night mode*, stream codecs |
+| `light` † | *Floodlight* |
+| `button` † | *Record clip*, *Check camera*, PTZ steps, *Play siren*, quick replies, *Restart*, counter resets |
+
+**Per TBC server**
+
+| Platform | Entities |
+|---|---|
+| `camera` | *Birdseye*, if enabled in TBC |
+| `update` | *Server* - shows new TBC releases; install them the way you installed TBC |
+| `binary_sensor` | *Problem* (with the failed health checks as attribute), *Update available*, *MQTT connected* |
+| `sensor` | *Camera count*, status and used space per storage, *CPU usage*, *Memory usage* |
+| `switch` † | One per automation rule in TBC |
+
+† Only with a token that has control (write) access.<br>
+‡ Appears after the first recognition.
+
+Camera controls appear once TBC has reached the camera and knows what it supports.
+
+## Actions
+
+All actions target a TBC camera entity.
+
+| Action | What it does |
+|---|---|
+| `tbc.ptz` † | Moves the camera one step: `move` (`up`, `down_left`, `zoom_in`, ...), optional `speed`. On the camera entity of an NVR channel it moves that channel |
+| `tbc.start_recording` † | Records a clip of `duration` seconds, even if event recording is off, and returns its `recording_id` |
+| `tbc.get_recordings` | Returns the latest clips, optionally filtered by `detection_key`, `date_from`, and `date_to` |
+| `tbc.set_recording_lock` † | Protects a recording from TBC's automatic cleanup, or releases it |
+
+Example: record two minutes when an unknown license plate shows up.
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: event.driveway_activity
+conditions:
+  - condition: state
+    entity_id: event.driveway_activity
+    attribute: event_type
+    state: plate_recognized
+  - condition: state
+    entity_id: event.driveway_activity
+    attribute: known
+    state: false
+actions:
+  - action: tbc.start_recording
+    target:
+      entity_id: camera.driveway
+    data:
+      duration: 120
+```
+
+## Not included
+
+Deleting recordings, installing camera firmware, drawing zones, privacy masks, and managing users,
+plugins, and accounts stay in TBC's own interface.
 
 ## Live streaming notes
 
