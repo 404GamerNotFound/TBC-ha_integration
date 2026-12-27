@@ -1,5 +1,10 @@
 # TBC Home Assistant Integration
 
+[![Stars](https://img.shields.io/github/stars/404GamerNotFound/TBC-ha_integration?style=for-the-badge&logo=github&logoColor=white&label=Stars&color=blue)](https://github.com/404GamerNotFound/TBC-ha_integration/stargazers)
+[![Sponsors](https://img.shields.io/github/sponsors/404GamerNotFound?style=for-the-badge&logo=github&logoColor=white&label=Sponsors&color=blue)](https://github.com/sponsors/404GamerNotFound)
+[![PayPal](https://img.shields.io/badge/PayPal-ME-blue?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/paypalme/TonyBrueser)
+[![Revolut](https://img.shields.io/badge/Revolut-ME-blue?style=for-the-badge&logo=revolut&logoColor=white)](https://revolut.me/tony1995)
+
 A [Home Assistant](https://www.home-assistant.io/) custom integration for
 **[TBC Camera Manager](https://github.com/404GamerNotFound/TBC-camera-manager)** - the
 self-hosted ONVIF/RTSP camera manager with AI detection, recording, and cloud accounts.
@@ -171,4 +176,9 @@ pytest tests -q
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Not affiliated with or endorsed by Home Assistant / Nabu Casa.
+MIT, see [LICENSE](LICENSE).
+
+## Independence
+
+This project is independent and is not affiliated with, endorsed by, or sponsored by Home
+Assistant or Nabu Casa.
