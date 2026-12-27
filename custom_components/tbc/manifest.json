@@ -4,6 +4,10 @@
   "after_dependencies": [
     "media_source"
   ],
+  "categories": [
+    "security_safety.cameras",
+    "security_safety.doorbells_intercoms"
+  ],
   "codeowners": [
     "@404GamerNotFound"
   ],
