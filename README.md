@@ -51,7 +51,17 @@ unless you need it for something else.
 
 ## Installation
 
-### Via HACS (recommended)
+### Via Home Assistant Marketplace (2026.11 and newer)
+
+[![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=404GamerNotFound&repository=TBC-ha_integration&category=integration)
+
+1. Open **Settings → Marketplace** and connect GitHub if prompted.
+2. If TBC Camera Manager is not listed, use **Add from link** with `https://github.com/404GamerNotFound/TBC-ha_integration` and select **Integration**.
+3. Install TBC Camera Manager. Restart Home Assistant if requested.
+
+This installs the integration only. The TBC server must already be running. For Home Assistant OS, install the separate [TBC Camera Manager app](https://github.com/404GamerNotFound/TBC-camera-manager#home-assistant-os) through **Settings → Apps**, or run TBC using Docker. The Marketplace does not install Home Assistant OS apps.
+
+### Via HACS (Home Assistant versions before 2026.11)
 
 1. In HACS, go to **Integrations → ⋮ → Custom repositories**.
 2. Add `https://github.com/404GamerNotFound/TBC-ha_integration` as an **Integration**.
